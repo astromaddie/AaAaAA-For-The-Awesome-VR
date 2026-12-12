@@ -15,3 +15,9 @@ mkdir "$dest"
 cp -R "$depot/Awesome_Data" "$dest/"
 cp "$depot/Awesome.exe" "$depot/steam_api.dll" "$depot/steam_appid.txt" "$out/openvr_api.dll" "$dest/"
 cp "$out/OculusPlugin.dll" "$dest/Awesome_Data/Plugins/"
+managed=Awesome_Data/Managed/Assembly-CSharp.dll
+python3 "$(dirname "$0")/patch_camera.py" "$depot/$managed" "$dest/$managed.new"
+mv "$dest/$managed.new" "$dest/$managed"
+effects=Awesome_Data/Managed/Assembly-UnityScript-firstpass.dll
+python3 "$(dirname "$0")/patch_bloom.py" "$depot/$effects" "$dest/$effects.new"
+mv "$dest/$effects.new" "$dest/$effects"

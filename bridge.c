@@ -8,6 +8,7 @@ IMPORT int strcmp(const char*,const char*);
 IMPORT void *fopen(const char*,const char*);
 IMPORT int fprintf(void*,const char*,...);
 IMPORT int fclose(void*);
+IMPORT long clock(void);
 IMPORT int VR_InitInternal(EVRInitError*,EVRApplicationType);
 IMPORT void *VR_GetGenericInterface(const char*,EVRInitError*);
 IMPORT void VR_ShutdownInternal(void);
@@ -15,7 +16,7 @@ IMPORT void VR_ShutdownInternal(void);
 
 #define LOG(...) do { void *f=fopen("awesome-vr.log","a"); if(f){fprintf(f,__VA_ARGS__);fclose(f);} } while(0)
 typedef struct { int w,h; } Size;
-typedef struct { float up,down,left,right; } Fov;
+#include "projection.h"
 typedef struct {
     void *handle;
     int type;
@@ -50,8 +51,7 @@ static Matrix head={{{1,0,0,0},{0,1,0,0},{0,0,1,0}}},eyes[2];
 static Center center={{0},1,0};
 static int recenter=1,valid,frame=-1,submitted,failed,tracked;
 static unsigned caps;
-static float tangent=1;
-static VRTextureBounds_t bounds[2];
+enum { EyeSize=1728 };
 static void *textures[2];
 static float scales[2]={1,1};
 
@@ -77,23 +77,24 @@ API void OVR_Initialize(void) {
     compositor->SetTrackingSpace(ETrackingUniverseOrigin_TrackingUniverseSeated);
     hmd=(Headset){.handle=&hmd,.type=6,.product="Steam Frame",.manufacturer="Valve",
         .caps=7,.tracking=0x50,.order={0,1},.resolution={1920,1080},.device=""};
+    unsigned width,height;
+    systemVR->GetRecommendedRenderTargetSize(&width,&height);
+    LOG("SteamVR recommends %u x %u, rendering %d square\n",width,height,EyeSize);
     float raw[2][4];
     for(int i=0;i<2;i++) {
         eyes[i]=matrix(systemVR->GetEyeToHeadTransform(i));
         float *r=raw[i];
         systemVR->GetProjectionRaw(i,r,r+1,r+2,r+3);
-        for(int j=0;j<4;j++) {
-            float v=__builtin_fabsf(r[j]);
-            if(v>tangent) tangent=v;
-        }
+        hmd.fov[i]=hmd.maxFov[i]=eyeFov(r[0],r[1],r[2],r[3]);
         LOG("eye %d x %.5f frustum %.3f %.3f %.3f %.3f\n",i,eyes[i].m[0][3],r[0],r[1],r[2],r[3]);
     }
-    // The rig always makes centered cameras. Crop each square to its actual frustum.
-    for(int i=0;i<2;i++) {
-        float *r=raw[i],d=2*tangent;
-        hmd.fov[i]=hmd.maxFov[i]=(Fov){tangent,tangent,tangent,tangent};
-        bounds[i]=(VRTextureBounds_t){.5f+r[0]/d,.5f+r[2]/d,.5f+r[1]/d,.5f+r[3]/d};
-    }
+}
+
+API Projection ovrMatrix4f_Projection(Fov f,float nearZ,float farZ,int rightHanded) {
+    Projection result=perspective(f,nearZ,farZ);
+    LOG("projection offsets %.4f %.4f clip %.3f %.2f\n",
+        result.m[0][2],result.m[1][2],nearZ,farZ);
+    return result;
 }
 
 API Pose OVR_GetRenderPose(int index,int eye) {
@@ -135,7 +136,7 @@ API float ovrHmd_GetFloat(void *unused,const char *name,float fallback) {
 }
 API unsigned ovrHmd_GetFloatArray(void *unused,const char *name,float *out,unsigned n) { return 0; }
 API Size ovrHmd_GetFovTextureSize(void *unused,int eye,Fov f,float density) {
-    return (Size){1440,1440};
+    return (Size){EyeSize,EyeSize};
 }
 API int OVR_SetViewport(int x,int y,int w,int h) { return 1; }
 API void OVR_SetDistortionCaps(unsigned flags) {}
@@ -208,20 +209,23 @@ API void UnityRenderEvent(int event) {
     int errors[2];
     for(int i=0;i<2;i++) {
         Texture_t t={textures[i],ETextureType_TextureType_DirectX,EColorSpace_ColorSpace_Gamma};
-        VRTextureBounds_t b=bounds[i];
+        // Unity 4 renders D3D11 targets upside down. Use the full viewport.
         float s=scales[i];
-        b.uMin*=s; b.uMax*=s;
-        // This Unity player renders D3D11 eye targets upside down. Invert the
-        // two source coordinates, keeping each eye's top and bottom crop.
-        b.vMin=1-b.vMin*s; b.vMax=1-b.vMax*s;
-        if(diagnostic && submitted==900)
+        VRTextureBounds_t b={0,1,s,1-s};
+        if(diagnostic && submitted==1200)
             capture(textures[i],i?"right.ppm":"left.ppm",b);
         errors[i]=compositor->Submit(i,&t,&b,0);
     }
     compositor->PostPresentHandoff();
     submitted++;
     if(errors[0] || errors[1]) failed++;
+    if(diagnostic && submitted%150==0) {
+        Compositor_CumulativeStats stats={0};
+        compositor->GetCumulativeStats(&stats,sizeof(stats));
+        LOG("presents %u dropped %u reprojected %u\n",stats.m_nNumFramePresents,
+            stats.m_nNumDroppedFrames,stats.m_nNumReprojectedFrames);
+    }
     if(submitted<6 || submitted%150==0 || (failed==1 && (errors[0] || errors[1])))
-        LOG("submit %d frame %d left %d right %d failed pairs %d tracked %d\n",
-            submitted,frame,errors[0],errors[1],failed,tracked);
+        LOG("submit %d frame %d left %d right %d failed pairs %d tracked %d ms %ld\n",
+            submitted,frame,errors[0],errors[1],failed,tracked,clock());
 }

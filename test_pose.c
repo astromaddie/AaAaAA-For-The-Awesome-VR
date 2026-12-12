@@ -2,8 +2,22 @@
 #include <assert.h>
 #include <stdio.h>
 #include "pose.h"
+#include "projection.h"
+
+static void checkEye(float left,float right,float lower,float upper) {
+    Projection p=perspective(eyeFov(left,right,lower,upper),.1f,1000);
+    assert(fabsf(p.m[0][0]*left-p.m[0][2]+1)<1e-5f);
+    assert(fabsf(p.m[0][0]*right-p.m[0][2]-1)<1e-5f);
+    assert(fabsf(p.m[1][1]*lower-p.m[1][2]+1)<1e-5f);
+    assert(fabsf(p.m[1][1]*upper-p.m[1][2]-1)<1e-5f);
+    assert(fabsf(-p.m[2][2]+p.m[2][3]/.1f+1)<1e-5f);
+    assert(fabsf(-p.m[2][2]+p.m[2][3]/1000-1)<1e-5f);
+}
 
 int main(void) {
+    checkEye(-1.656f,1.221f,-1.736f,1.171f);
+    checkEye(-1.201f,1.675f,-1.713f,1.177f);
+    puts("both eye projections passed");
     Matrix left={{{1,0,0,-.032f},{0,1,0,0},{0,0,1,0}}};
     Matrix right=left;
     right.m[0][3]=.032f;
