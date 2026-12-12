@@ -55,13 +55,13 @@ enum { EyeSize=1728 };
 static void *textures[2];
 static float scales[2]={1,1};
 
-#include "frame_input.h"
-
 static Matrix matrix(HmdMatrix34_t raw) {
     Matrix a;
     __builtin_memcpy(&a,&raw,sizeof(a));
     return a;
 }
+
+#include "frame_input.h"
 
 API void OVR_Initialize(void) {
     if(compositor) return;

@@ -10,6 +10,8 @@ enum { Actions = sizeof(paths)/sizeof(paths[0]) };
 static struct VR_IVRInput_FnTable *input;
 static VRActiveActionSet_t gameSet;
 static VRActionHandle_t handles[Actions];
+static VRActionHandle_t aim;
+static int canAim, usingStick;
 static unsigned armed, polls, lastActive, seen;
 IMPORT char *_fullpath(char *,const char *,unsigned);
 
@@ -17,6 +19,7 @@ static void initControls(void) {
     EVRInitError err=0;
     char manifest[1024];
     input=VR_GetGenericInterface("FnTable:IVRInput_010",&err);
+    aim=canAim=usingStick=0;
     armed=polls=lastActive=seen=0;
     if(!input || !_fullpath(manifest,"awesome_actions.json",sizeof(manifest))) {
         LOG("Frame input unavailable %d\n",err);
@@ -29,6 +32,7 @@ static void initControls(void) {
         rc=input->GetActionHandle(paths[i],&handles[i]);
     LOG("Frame actions %s result %d\n",manifest,rc);
     if(rc) input=0;
+    else if(input->GetActionHandle("/actions/game/in/aim",&aim)) aim=0;
 }
 
 static float axis(float v) {
@@ -38,12 +42,14 @@ static float axis(float v) {
 }
 
 API int FrameRead(float *x,float *y,float *dx,float *dy,int menu) {
+    canAim=usingStick=0;
     if(!compositor || !input) return 0;
     unsigned active=0,pressed=0;
     int rc=input->UpdateActionState(&gameSet,sizeof(gameSet),1);
     int focus=systemVR->IsInputAvailable();
     polls++;
     if(!rc && focus) {
+        canAim=aim!=0;
         for(unsigned i=0;i<Actions;i++) {
             unsigned bit=1u<<i;
             if(i<2) {
@@ -55,7 +61,7 @@ API int FrameRead(float *x,float *y,float *dx,float *dy,int menu) {
                 if(!u && !v) armed|=bit;
                 if(!(armed&bit) || (!u && !v)) continue;
                 if(!i) { *x=u; *y=v; }
-                else { *dx=u; *dy=v; }
+                else { usingStick=1; *dx=u; *dy=v; }
             } else {
                 InputDigitalActionData_t d={0};
                 int e=input->GetDigitalActionData(handles[i],&d,sizeof(d),0);
@@ -89,4 +95,23 @@ API int FrameRead(float *x,float *y,float *dx,float *dy,int menu) {
     if(menu && (pressed&512)) pressed|=128;
     if(!menu && (pressed&128)) pressed=(pressed&~128u)|256;
     return pressed&511;
+}
+
+// Called after FrameRead, only while the game shows its menu cursor.
+// Return 2 for a deliberate stick override, 0 for unavailable tracking.
+API int FrameAim(Vec *origin,Vec *direction) {
+    if(usingStick) return 2;
+    if(!canAim || !input || !valid || recenter) return 0;
+    InputPoseActionData_t data={0};
+    int err=input->GetPoseActionDataForNextFrame(aim,ETrackingUniverseOrigin_TrackingUniverseSeated,
+                                                &data,sizeof(data),0);
+    int ok=!err && data.bActive && data.pose.bPoseIsValid && data.pose.bDeviceIsConnected;
+    if(polls==1 || polls==300)
+        LOG("Frame aim error %d active %d valid %d\n",err,data.bActive,ok);
+    if(!ok) return 0;
+    Matrix hand=relative(center,matrix(data.pose.mDeviceToAbsoluteTracking));
+    // SteamVR points down -Z. Unity reflects the tracking space across XY.
+    *origin=(Vec){hand.m[0][3],hand.m[1][3],-hand.m[2][3]};
+    *direction=(Vec){-hand.m[0][2],-hand.m[1][2],hand.m[2][2]};
+    return 1;
 }

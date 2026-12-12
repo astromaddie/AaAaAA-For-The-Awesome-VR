@@ -13,7 +13,7 @@ check "$out/openvr_api.dll" 6fed734924b4b38faa6417a6c711e3a78d1b162b1fd3042b7d99
 test -f "$out/OculusPlugin.dll"
 src=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
-trap 'rm -f "$work/PatchInput.exe" "$work/camera.dll"; rmdir "$work"' EXIT
+trap 'rm -f "$work/PatchLaser.exe" "$work/pad.dll" "$work/PatchInput.exe" "$work/camera.dll"; rmdir "$work"' EXIT
 mcs -r:"${CECIL:-Mono.Cecil}" -out:"$work/PatchInput.exe" "$src/PatchInput.cs"
 mkdir "$dest"
 python3 "$src/bindings.py" "$dest"
@@ -22,7 +22,14 @@ cp "$depot/Awesome.exe" "$depot/steam_api.dll" "$depot/steam_appid.txt" "$out/op
 cp "$out/OculusPlugin.dll" "$dest/Awesome_Data/Plugins/"
 managed=Awesome_Data/Managed/Assembly-CSharp.dll
 python3 "$(dirname "$0")/patch_camera.py" "$depot/$managed" "$work/camera.dll"
-mono "$work/PatchInput.exe" "$work/camera.dll" "$dest/$managed.new"
+mono "$work/PatchInput.exe" "$work/camera.dll" "$work/pad.dll"
+refs=$depot/Awesome_Data/Managed
+laser=$dest/Awesome_Data/Managed/FrameLaser.dll
+mcs -r:"${CECIL:-Mono.Cecil}" -out:"$work/PatchLaser.exe" "$src/PatchLaser.cs"
+mcs -nostdlib -target:library -out:"$laser" -r:"$refs/mscorlib.dll" -r:"$refs/System.dll" \
+    -r:"$refs/UnityEngine.dll" -r:"$refs/Assembly-CSharp.dll" \
+    -r:"$refs/Assembly-CSharp-firstpass.dll" "$src/FrameLaser.cs"
+mono "$work/PatchLaser.exe" "$work/pad.dll" "$laser" "$dest/$managed.new"
 mv "$dest/$managed.new" "$dest/$managed"
 effects=Awesome_Data/Managed/Assembly-UnityScript-firstpass.dll
 python3 "$(dirname "$0")/patch_bloom.py" "$depot/$effects" "$dest/$effects.new"

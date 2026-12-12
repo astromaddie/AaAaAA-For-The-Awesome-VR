@@ -52,15 +52,16 @@ I added a SteamVR action set for the Frame. The generic legacy binding gave B, X
 
 | Control | Game action |
 | --- | --- |
+| Right controller and trigger | Point at menu buttons and select |
 | Right stick and A | Move the cursor and select |
 | Left stick | Navigate level cubes and steer in a dive |
 | Right bumper | Play the selected cube |
 | Menu | Play the selected cube or pause a dive |
-| View | Back |
+| View or B in the menu | Back |
 | Left bumper | Recenter |
 | B | Deploy parachute |
 | X and Y | Espresso and graffiti |
-| Left and right triggers | Thumbs up and flip off |
+| Left and right triggers in a dive | Thumbs up and flip off |
 
 PatchInput.cs adds a call to FrameRead at the end of GameInput.GatherPCInput. I kept the game's original input collection and button edge detection. Each stick has an 18% dead zone per axis. After losing SteamVR focus the bridge waits for each control to return to neutral.
 
@@ -73,3 +74,11 @@ I ran the Steam shortcut with the same plugin and graphics settings. I used a te
 I timed the inputs from the first Player.Update. At the end of GameInput.GatherPCInput I held vertical at +1 for 3.5 seconds, then horizontal at +1 from 5 to 6 seconds and −1 from 7 to 8 seconds. Both axes were zero otherwise. I logged the player's position, velocity and alive flag every half second. The player walked off the roof, fell from Y 832 to 742 and hit a building. Horizontal velocity went from −3.8 to +31.5 during the turn.
 
 With capture.once armed, I compared the cumulative counters at submissions 1,500 and 1,800. Both were in freefall before impact. The game submitted 300 stereo pairs in 3.333 seconds. SteamVR recorded 300 presents, one reprojected and none dropped. The sample excludes loading and image capture. The interval from 1,800 to 1,950 includes the collision and ran at 87.9 fps with seven reprojected presents out of 153.
+
+## Menu pointer and dive view
+
+I used the right controller’s SteamVR aim pose in the same seated space as the headset. FrameLaser intersects the ray with OVRGuiObjectMain and converts its local hit to the game’s cursor coordinates. The beam and dot render in both eyes. Moving the right stick gives control back to the cursor. Move the controller about 6° or 8 cm to resume pointing. Losing tracking restores the original cursor.
+
+The DK2 dive camera pitches the parent of the tracking rig. That rolls the view when you turn your head. I moved the animated pitch after the headset heading and rotated both eyes around their midpoint. I set the default to 60° down in freefall. Add `-fallangle 45` to use the old angle with the correction, or `-fallangle 0` to turn off automatic pitch.
+
+I tested the menu with a simulated right hand and trigger in a temporary build on the Frame. The ray hit (640, 556) on Jump and the game opened level select. I then loaded the tutorial and simulated a 30° head turn with zero headset roll in freefall. The original camera reached 26.1° of roll. With the change I measured 0.0° of roll at 59° down. The sky mesh kept its world orientation throughout.

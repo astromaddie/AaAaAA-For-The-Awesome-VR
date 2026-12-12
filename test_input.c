@@ -9,7 +9,26 @@ void *VR_GetGenericInterface(const char *,EVRInitError *);
 #define LOG(...) ((void)0)
 static struct VR_IVRSystem_FnTable systemTable,*systemVR=&systemTable;
 static int compositor=1;
+#include <math.h>
+#include "pose.h"
+static Center center={{1,2,3},1,0};
+static int valid=1,recenter;
+static Matrix matrix(HmdMatrix34_t raw) {
+    Matrix m;
+    memcpy(&m,&raw,sizeof(m));
+    return m;
+}
 #include "frame_input.h"
+static bool tracked=true;
+static EVRInputError getAim(VRActionHandle_t id,ETrackingUniverseOrigin space,
+                             InputPoseActionData_t *p,uint32_t size,VRInputValueHandle_t device) {
+    assert(id==22 && space==ETrackingUniverseOrigin_TrackingUniverseSeated);
+    assert(size==sizeof(*p) && !device);
+    p->bActive=p->pose.bDeviceIsConnected=true;
+    p->pose.bPoseIsValid=tracked;
+    p->pose.mDeviceToAbsoluteTracking=(HmdMatrix34_t){{{1,0,0,2},{0,1,0,4},{0,0,1,0}}};
+    return 0;
+}
 
 static bool focused=true;
 static unsigned down;
@@ -41,10 +60,19 @@ static int poll(int menu) {
 int main(void) {
     struct VR_IVRInput_FnTable table={.UpdateActionState=update,
         .GetAnalogActionData=analog,.GetDigitalActionData=digital};
+    table.GetPoseActionDataForNextFrame=getAim;
+    aim=22;
+    Vec o,d;
     input=&table;
     systemTable.IsInputAvailable=available;
     for(int i=0;i<Actions;i++) handles[i]=i;
     assert(!poll(1));
+    assert(FrameAim(&o,&d)==1 && o.x==1 && o.y==2 && o.z==3 && d.z==1);
+    center.c=0; center.s=1;
+    assert(FrameAim(&o,&d)==1 && o.x==3 && o.z==-1 && d.x==1 && d.z==0);
+    tracked=false;
+    assert(!FrameAim(&o,&d));
+    tracked=true;
     for(int i=0;i<4;i++) {
         for(int sign=-1;sign<=1;sign+=2) {
             sticks[i]=sign;
@@ -66,6 +94,7 @@ int main(void) {
     sticks[2]=1;
     focused=false;
     assert(!poll(1) && !result[2]);
+    assert(!FrameAim(&o,&d));
     focused=true;
     assert(!poll(1) && !result[2]);
     down=0;
@@ -74,5 +103,6 @@ int main(void) {
     down=1;
     sticks[2]=1;
     assert(poll(1)==1 && result[2]==1);
+    assert(FrameAim(&o,&d)==2);
     puts("Frame axes, button masks, menu routing and focus rearming passed");
 }
