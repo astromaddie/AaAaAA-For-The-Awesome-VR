@@ -1,0 +1,227 @@
+// Unity 4.5.5p5, 32-bit Windows. Only the calls used by Awesome's VR scenes.
+#define OPENVR_API_NODLL
+#include "openvr_capi.h"
+#define API __declspec(dllexport)
+#define IMPORT __declspec(dllimport)
+IMPORT double sqrt(double);
+IMPORT int strcmp(const char*,const char*);
+IMPORT void *fopen(const char*,const char*);
+IMPORT int fprintf(void*,const char*,...);
+IMPORT int fclose(void*);
+IMPORT int VR_InitInternal(EVRInitError*,EVRApplicationType);
+IMPORT void *VR_GetGenericInterface(const char*,EVRInitError*);
+IMPORT void VR_ShutdownInternal(void);
+#include "pose.h"
+
+#define LOG(...) do { void *f=fopen("awesome-vr.log","a"); if(f){fprintf(f,__VA_ARGS__);fclose(f);} } while(0)
+typedef struct { int w,h; } Size;
+typedef struct { float up,down,left,right; } Fov;
+typedef struct {
+    void *handle;
+    int type;
+    const char *product,*manufacturer;
+    short vendor,id;
+    char serial[24];
+    short major,minor;
+    float frustum[4];
+    unsigned caps,tracking,distortion;
+    Fov fov[2],maxFov[2];
+    int order[2];
+    Size resolution,pos;
+    const char *device;
+    int display;
+} Headset;
+typedef struct {
+    Pose head;
+    Vec derivatives[4];
+    double time;
+    Pose camera,leveled;
+    float sensor[11];
+    unsigned status;
+    double processing,latency;
+    unsigned counter;
+} Tracking;
+_Static_assert(__builtin_offsetof(Headset,fov)==76,"HmdDesc_Raw layout");
+_Static_assert(__builtin_offsetof(Tracking,status)==188,"TrackingState layout");
+static Headset hmd;
+static struct VR_IVRSystem_FnTable *systemVR;
+static struct VR_IVRCompositor_FnTable *compositor;
+static Matrix head={{{1,0,0,0},{0,1,0,0},{0,0,1,0}}},eyes[2];
+static Center center={{0},1,0};
+static int recenter=1,valid,frame=-1,submitted,failed,tracked;
+static unsigned caps;
+static float tangent=1;
+static VRTextureBounds_t bounds[2];
+static void *textures[2];
+static float scales[2]={1,1};
+
+static Matrix matrix(HmdMatrix34_t raw) {
+    Matrix a;
+    __builtin_memcpy(&a,&raw,sizeof(a));
+    return a;
+}
+
+API void OVR_Initialize(void) {
+    if(compositor) return;
+    EVRInitError err=0;
+    VR_InitInternal(&err,EVRApplicationType_VRApplication_Scene);
+    LOG("OpenVR init %d\n",err);
+    if(err) return;
+    systemVR=VR_GetGenericInterface("FnTable:IVRSystem_022",&err);
+    if(systemVR) compositor=VR_GetGenericInterface("FnTable:IVRCompositor_028",&err);
+    if(!compositor) {
+        LOG("interface error %d\n",err);
+        VR_ShutdownInternal();
+        return;
+    }
+    compositor->SetTrackingSpace(ETrackingUniverseOrigin_TrackingUniverseSeated);
+    hmd=(Headset){.handle=&hmd,.type=6,.product="Steam Frame",.manufacturer="Valve",
+        .caps=7,.tracking=0x50,.order={0,1},.resolution={1920,1080},.device=""};
+    float raw[2][4];
+    for(int i=0;i<2;i++) {
+        eyes[i]=matrix(systemVR->GetEyeToHeadTransform(i));
+        float *r=raw[i];
+        systemVR->GetProjectionRaw(i,r,r+1,r+2,r+3);
+        for(int j=0;j<4;j++) {
+            float v=__builtin_fabsf(r[j]);
+            if(v>tangent) tangent=v;
+        }
+        LOG("eye %d x %.5f frustum %.3f %.3f %.3f %.3f\n",i,eyes[i].m[0][3],r[0],r[1],r[2],r[3]);
+    }
+    // The rig always makes centered cameras. Crop each square to its actual frustum.
+    for(int i=0;i<2;i++) {
+        float *r=raw[i],d=2*tangent;
+        hmd.fov[i]=hmd.maxFov[i]=(Fov){tangent,tangent,tangent,tangent};
+        bounds[i]=(VRTextureBounds_t){.5f+r[0]/d,.5f+r[2]/d,.5f+r[1]/d,.5f+r[3]/d};
+    }
+}
+
+API Pose OVR_GetRenderPose(int index,int eye) {
+    if(compositor && frame!=index) {
+        frame=index;
+        TrackedDevicePose_t p={0};
+        int err=compositor->WaitGetPoses(&p,1,0,0);
+        valid=!err && p.bPoseIsValid;
+        if(valid) {
+            tracked++;
+            Matrix m=matrix(p.mDeviceToAbsoluteTracking);
+            if(recenter && center_on(&center,m)) recenter=0;
+            head=relative(center,m);
+        }
+        if(index<4 || index%300==0) LOG("pose %d error %d valid %d\n",index,err,valid);
+    }
+    return pose(compose(head,eyes[eye&1]));
+}
+
+API Tracking ovrHmd_GetTrackingState(void *unused,double time) {
+    Tracking t={0};
+    t.head=pose(head);
+    t.camera.q.w=t.leveled.q.w=1;
+    t.status=compositor?(valid?0xa3:0xa0):0;
+    return t;
+}
+
+API void ovrHmd_RecenterPose(void *unused) { recenter=1; }
+API void OVR_GetHMD(void **out) { *out=&hmd; }
+API const char *ovr_GetVersionString(void) { return "0.4.4"; }
+API unsigned ovrHmd_GetEnabledCaps(void *unused) { return caps; }
+API void ovrHmd_SetEnabledCaps(void *unused,unsigned value) { caps=value; }
+API int ovrHmd_ConfigureTracking(void *unused,unsigned a,unsigned b) { return 1; }
+API void ovrHmd_GetHSWDisplayState(void *unused,void *state) { __builtin_memset(state,0,24); }
+API int ovrHmd_DismissHSWDisplay(void *unused) { return 1; }
+API float ovrHmd_GetFloat(void *unused,const char *name,float fallback) {
+    if(!strcmp(name,"IPD")) return eyes[1].m[0][3]-eyes[0].m[0][3];
+    return fallback;
+}
+API unsigned ovrHmd_GetFloatArray(void *unused,const char *name,float *out,unsigned n) { return 0; }
+API Size ovrHmd_GetFovTextureSize(void *unused,int eye,Fov f,float density) {
+    return (Size){1440,1440};
+}
+API int OVR_SetViewport(int x,int y,int w,int h) { return 1; }
+API void OVR_SetDistortionCaps(unsigned flags) {}
+API void OVR_SetEditorPlay(int editor) {}
+API void OVR_ForceSymmetricProj(int enabled) {}
+API int OVR_UnityGetModeChange(void) { return 0; }
+API int OVR_UnitySetModeChange(int changed) { return 1; }
+API void OVR_Destroy(void) {} // Unity queues event 3 behind its last render.
+
+// Unity returns a native COM pointer. Accept either a texture or its shader view.
+typedef struct Object Object;
+typedef struct {
+    int (__stdcall *query)(Object*,const void*,Object**);
+    unsigned (__stdcall *retain)(Object*);
+    unsigned (__stdcall *release)(Object*);
+    void *deviceChild[4];
+    void (__stdcall *getResource)(Object*,Object**);
+} Vtable;
+struct Object { Vtable *vt; };
+#include "capture.h"
+static int diagnostic;
+static const unsigned textureID[]={0x6f15aaf2,0x4e89d208,0x9548b49a,0x9c4fd335};
+static const unsigned viewID[]={0xb0e06fe0,0x4e1a8192,0xd736cab1,0xb2104741};
+static Object *asTexture(Object *source) {
+    Object *texture=0,*view=0;
+    if(source && source->vt->query(source,textureID,&texture)<0 &&
+       source->vt->query(source,viewID,&view)>=0) {
+        Object *resource=0;
+        view->vt->getResource(view,&resource);
+        view->vt->release(view);
+        if(resource) {
+            resource->vt->query(resource,textureID,&texture);
+            resource->vt->release(resource);
+        }
+    }
+    return texture;
+}
+static void releaseTextures(void) {
+    for(int i=0;i<2;i++) {
+        Object *obj=textures[i];
+        if(obj) obj->vt->release(obj);
+        textures[i]=0;
+    }
+}
+API int OVR_SetTexture(int i,Object *source,float scale) {
+    if((unsigned)i>1) return 0;
+    Object *next=asTexture(source),*old=textures[i];
+    LOG("texture %d source %p resource %p scale %.3f\n",i,source,next,scale);
+    textures[i]=next;
+    scales[i]=scale;
+    if(old) old->vt->release(old);
+    return next!=0;
+}
+
+// Both callbacks are cdecl in this Unity player. Only COM and OpenVR use stdcall.
+API void UnitySetGraphicsDevice(void *device,int renderer,int event) {
+    LOG("graphics %d event %d\n",renderer,event);
+    if(event==1 || event==2) releaseTextures();
+}
+API void UnityRenderEvent(int event) {
+    if(!compositor) return;
+    if(event==3) {
+        releaseTextures();
+        compositor=0;
+        VR_ShutdownInternal();
+        return;
+    }
+    if(event!=1 || !textures[0] || !textures[1] || frame<0) return;
+    if(!submitted) diagnostic=remove("capture.once")==0;
+    int errors[2];
+    for(int i=0;i<2;i++) {
+        Texture_t t={textures[i],ETextureType_TextureType_DirectX,EColorSpace_ColorSpace_Gamma};
+        VRTextureBounds_t b=bounds[i];
+        float s=scales[i];
+        b.uMin*=s; b.uMax*=s;
+        // This Unity player renders D3D11 eye targets upside down. Invert the
+        // two source coordinates, keeping each eye's top and bottom crop.
+        b.vMin=1-b.vMin*s; b.vMax=1-b.vMax*s;
+        if(diagnostic && submitted==900)
+            capture(textures[i],i?"right.ppm":"left.ppm",b);
+        errors[i]=compositor->Submit(i,&t,&b,0);
+    }
+    compositor->PostPresentHandoff();
+    submitted++;
+    if(errors[0] || errors[1]) failed++;
+    if(submitted<6 || submitted%150==0 || (failed==1 && (errors[0] || errors[1])))
+        LOG("submit %d frame %d left %d right %d failed pairs %d tracked %d\n",
+            submitted,frame,errors[0],errors[1],failed,tracked);
+}

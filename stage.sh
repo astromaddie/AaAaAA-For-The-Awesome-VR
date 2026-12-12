@@ -1,0 +1,17 @@
+#!/bin/sh
+# stage.sh DEPOT BUILD EMPTY_DESTINATION
+set -eu
+depot=$1
+out=$2
+dest=$3
+check() {
+    actual=$(sha256sum "$1" | cut -d ' ' -f1)
+    test "$actual" = "$2" || { echo "Unsupported file: $1" >&2; exit 1; }
+}
+check "$depot/Awesome_Data/Managed/Assembly-CSharp.dll" 5cf071b3717923ab22111754867f8091f9977c7088bcca82963d34f033688d97
+check "$out/openvr_api.dll" 6fed734924b4b38faa6417a6c711e3a78d1b162b1fd3042b7d9908ec8d41d2b5
+test -f "$out/OculusPlugin.dll"
+mkdir "$dest"
+cp -R "$depot/Awesome_Data" "$dest/"
+cp "$depot/Awesome.exe" "$depot/steam_api.dll" "$depot/steam_appid.txt" "$out/openvr_api.dll" "$dest/"
+cp "$out/OculusPlugin.dll" "$dest/Awesome_Data/Plugins/"
