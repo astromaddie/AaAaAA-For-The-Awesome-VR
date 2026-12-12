@@ -55,6 +55,8 @@ enum { EyeSize=1728 };
 static void *textures[2];
 static float scales[2]={1,1};
 
+#include "frame_input.h"
+
 static Matrix matrix(HmdMatrix34_t raw) {
     Matrix a;
     __builtin_memcpy(&a,&raw,sizeof(a));
@@ -74,6 +76,7 @@ API void OVR_Initialize(void) {
         VR_ShutdownInternal();
         return;
     }
+    initControls();
     compositor->SetTrackingSpace(ETrackingUniverseOrigin_TrackingUniverseSeated);
     hmd=(Headset){.handle=&hmd,.type=6,.product="Steam Frame",.manufacturer="Valve",
         .caps=7,.tracking=0x50,.order={0,1},.resolution={1920,1080},.device=""};
@@ -200,6 +203,7 @@ API void UnityRenderEvent(int event) {
     if(!compositor) return;
     if(event==3) {
         releaseTextures();
+        input=0;
         compositor=0;
         VR_ShutdownInternal();
         return;

@@ -10,12 +10,14 @@ I replaced OculusPlugin.dll in a separate copy. The bridge implements the subset
 
 ## Build
 
-Use a Linux shell with Clang, LLD, Python 3, curl and sha256sum. I used the Frame's ARM64 toolchain to cross-compile the Windows plugin. The build fetches the [Valve OpenVR header and Win32 loader](https://github.com/ValveSoftware/openvr/tree/ae46a8dd0172580648c8922658a100439115d3eb) and checks both hashes.
+Use a Linux shell with Clang, LLD, Python 3, curl and sha256sum. Staging also needs Mono (mcs and mono) and Mono.Cecil 0.11. Set CECIL to the full path of Mono.Cecil.dll. I used the Frame's ARM64 toolchain to cross-compile the Windows plugin. The build fetches the [Valve OpenVR header and Win32 loader](https://github.com/ValveSoftware/openvr/tree/ae46a8dd0172580648c8922658a100439115d3eb) and checks both hashes.
 
 ```sh
 ./build.sh /tmp/awesome/out
 clang -Wall -Werror test_pose.c -lm -o /tmp/awesome/test_pose
 /tmp/awesome/test_pose
+clang -O2 -I/tmp/awesome/out test_input.c -o /tmp/awesome/test_input
+/tmp/awesome/test_input
 ./stage.sh "$DEPOT" /tmp/awesome/out "$HOME/Games/AwesomeVR"
 ```
 
@@ -44,7 +46,25 @@ The final run submitted 1,950 stereo pairs without an error. Between pairs 1,350
 
 The player takes about 40 seconds to reach VR here. Unity logged a Steam overlay callback exception and a Direct3D library warning early in startup. SteamVR logged a present wait failure at the transition into VR and another after exit. The input singleton warnings stopped when the menu loaded. The run ended at the menu, so the figures say nothing about a dive.
 
-The game reads InControl's right stick for the cursor, Action1 for a click, Start to play a selected level and the left bumper to recenter. That's the mapping in the assembly. The bridge relies on Steam's gamepad routing.
+## Frame controllers
+
+I added a SteamVR action set for the Frame. The generic legacy binding gave B, X and Y the same action. Keep awesome_actions.json and awesome_frame.json next to Awesome.exe. SteamVR associates the action manifest with steam.app.15560.
+
+| Control | Game action |
+| --- | --- |
+| Right stick and A | Move the cursor and select |
+| Left stick | Navigate level cubes and steer in a dive |
+| Right bumper | Play the selected cube |
+| Menu | Play the selected cube or pause a dive |
+| View | Back |
+| Left bumper | Recenter |
+| B | Deploy parachute |
+| X and Y | Espresso and graffiti |
+| Left and right triggers | Thumbs up and flip off |
+
+PatchInput.cs adds a call to FrameRead at the end of GameInput.GatherPCInput. I kept the game's original input collection and button edge detection. Each stick has an 18% dead zone per axis. After losing SteamVR focus the bridge waits for each control to return to neutral.
+
+On the Frame I launched the shortcut and checked awesome-vr.log. Polls 1 and 300 reported update 0, focus 1 and active fff. Each of the twelve binding queries returned one source matching the table. The log records the first nonzero sample for each action as “Frame received”. The host test uses simulated samples for axis direction, button masks, menu context and focus changes.
 
 ## Tutorial dive on 2026-12-12
 
