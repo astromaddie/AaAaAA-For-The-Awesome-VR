@@ -45,3 +45,11 @@ The final run submitted 1,950 stereo pairs without an error. Between pairs 1,350
 The player takes about 40 seconds to reach VR here. Unity logged a Steam overlay callback exception and a Direct3D library warning early in startup. SteamVR logged a present wait failure at the transition into VR and another after exit. The input singleton warnings stopped when the menu loaded. The run ended at the menu, so the figures say nothing about a dive.
 
 The game reads InControl's right stick for the cursor, Action1 for a click, Start to play a selected level and the left bumper to recenter. That's the mapping in the assembly. The bridge relies on Steam's gamepad routing.
+
+## Tutorial dive on 2026-12-12
+
+I ran the Steam shortcut with the same plugin and graphics settings. I used a temporary Mono test assembly to call MainScreen.DoButtonAction("LevelSelect") and pass the gallery entry for “This is How You Land Without Dying” to GameController.LevelData. I opened GameplayScene_oculus through the loading screen, skipping the tutorial video without changing the unlock flag. I disabled achievement and leaderboard submissions for the test.
+
+I timed the inputs from the first Player.Update. At the end of GameInput.GatherPCInput I held vertical at +1 for 3.5 seconds, then horizontal at +1 from 5 to 6 seconds and −1 from 7 to 8 seconds. Both axes were zero otherwise. I logged the player's position, velocity and alive flag every half second. The player walked off the roof, fell from Y 832 to 742 and hit a building. Horizontal velocity went from −3.8 to +31.5 during the turn.
+
+With capture.once armed, I compared the cumulative counters at submissions 1,500 and 1,800. Both were in freefall before impact. The game submitted 300 stereo pairs in 3.333 seconds. SteamVR recorded 300 presents, one reprojected and none dropped. The sample excludes loading and image capture. The interval from 1,800 to 1,950 includes the collision and ran at 87.9 fps with seven reprojected presents out of 153.
