@@ -18,7 +18,7 @@ mcs -r:"${CECIL:-Mono.Cecil}" -out:"$work/PatchInput.exe" "$src/PatchInput.cs"
 mkdir "$dest"
 python3 "$src/bindings.py" "$dest"
 cp -R "$depot/Awesome_Data" "$dest/"
-cp "$depot/Awesome.exe" "$depot/steam_api.dll" "$depot/steam_appid.txt" "$out/openvr_api.dll" "$dest/"
+cp "$depot/Awesome.exe" "$depot/steam_api.dll" "$out/openvr_api.dll" "$dest/"
 cp "$out/OculusPlugin.dll" "$dest/Awesome_Data/Plugins/"
 managed=Awesome_Data/Managed/Assembly-CSharp.dll
 python3 "$(dirname "$0")/patch_camera.py" "$depot/$managed" "$work/camera.dll"
@@ -34,3 +34,6 @@ mv "$dest/$managed.new" "$dest/$managed"
 effects=Awesome_Data/Managed/Assembly-UnityScript-firstpass.dll
 python3 "$(dirname "$0")/patch_bloom.py" "$depot/$effects" "$dest/$effects.new"
 mv "$dest/$effects.new" "$dest/$effects"
+# A steam_appid.txt beside the player makes Steam track the store entry
+# instead of the VR shortcut. Pass the store ID only to the game process.
+printf '%s\n' 'Steam shortcut launch options' 'SteamAppId=15560 WINEDLLOVERRIDES=winepulse.drv=d %command% -vr -force-d3d11 -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -adapter 0 -logFile awesome-unity.log'

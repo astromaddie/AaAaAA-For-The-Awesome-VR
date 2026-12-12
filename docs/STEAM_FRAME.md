@@ -24,8 +24,10 @@ clang -O2 -I/tmp/awesome/out test_input.c -o /tmp/awesome/test_input
 Use Steam's `download_depot 15560 15561` with an account that owns the game. Set DEPOT to the directory containing Awesome.exe. Staging requires a new destination so the Steam install stays untouched. Add the staged Awesome.exe as a VR shortcut with its folder as the working directory. Select Proton Experimental (ARM64). Launch options:
 
 ```
--vr -force-d3d11 -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -adapter 0 -logFile awesome-unity.log
+SteamAppId=15560 WINEDLLOVERRIDES=winepulse.drv=d %command% -vr -force-d3d11 -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -adapter 0 -logFile awesome-unity.log
 ```
+
+For an existing VR copy I rename `steam_appid.txt` to `steam_appid.txt.before-vr-start` beside `Awesome.exe` and set the options above on the VR shortcut. I leave the Steam depot alone. The file made Steam assign the first process to the store game, so the VR shortcut went back to Play while the game was still starting. Passing `SteamAppId=15560` on the command line keeps Steamworks and SteamVR on the store ID. Steam still tracks the shortcut and uses its existing Proton prefix.
 
 The bridge writes awesome-vr.log in the working directory. To sample the eye textures, create an empty capture.once there before launch. The bridge consumes the file and writes left.ppm and right.ppm on the render thread. The captures sample the exact bounds sent to SteamVR after 1200 frame pairs. Diagnostic runs also log cumulative compositor counts every 150 pairs. Compare their deltas with the submission timestamps after the menu loads, excluding the synchronous readback at pair 1201.
 
@@ -44,7 +46,7 @@ SteamVR recommended 1728 × 1728 and selected 90 Hz. Both eye captures were 1728
 
 The final run submitted 1,950 stereo pairs without an error. Between pairs 1,350 and 1,950 it submitted 600 pairs in 6.676 seconds (89.9 fps) with no dropped frames. Including startup, the scene change and capture, SteamVR recorded 2,155 presents, 0 dropped and 51 reprojected. The application averaged 9.64 ms CPU and 8.72 ms GPU over that run.
 
-The player takes about 40 seconds to reach VR here. Unity logged a Steam overlay callback exception and a Direct3D library warning early in startup. SteamVR logged a present wait failure at the transition into VR and another after exit. The input singleton warnings stopped when the menu loaded. The run ended at the menu, so the figures say nothing about a dive.
+The original launch took about 40 seconds to reach VR. Unity logged a Steam overlay callback exception and a Direct3D library warning early in startup. SteamVR logged a present wait failure at the transition into VR and another after exit. The input singleton warnings stopped when the menu loaded. The run ended at the menu, so the figures say nothing about a dive.
 
 ## Frame controllers
 
@@ -82,3 +84,9 @@ I used the right controller’s SteamVR aim pose in the same seated space as the
 The DK2 dive camera pitches the parent of the tracking rig. That rolls the view when you turn your head. I moved the animated pitch after the headset heading and rotated both eyes around their midpoint. I set the default to 60° down in freefall. Add `-fallangle 45` to use the old angle with the correction, or `-fallangle 0` to turn off automatic pitch.
 
 I tested the menu with a simulated right hand and trigger in a temporary build on the Frame. The ray hit (640, 556) on Jump and the game opened level select. I then loaded the tutorial and simulated a 30° head turn with zero headset roll in freefall. The original camera reached 26.1° of roll. With the change I measured 0.0° of roll at 59° down. The sky mesh kept its world orientation throughout.
+
+## Steam shortcut check on 2026-12-13
+
+I disabled winepulse.drv for this shortcut with the same launch option I used for Drunken Robot Pornography. The last run before the change logged the first successful pair at 39.097 seconds in awesome-vr.log. The next two runs logged 8.487 and 8.315 seconds on that same clock. From sending Steam the launch request to seeing the first pair I measured 13.67 and 11.40 seconds including Proton startup. I saw active stereo ALSA playback at 48 kHz through the spatializer. The second run submitted 900 pairs without an error.
+
+I launched the shortcut from Steam and sampled its local display status every 100 ms. It went from 11 (ready) through 1 (launching) to 4 (running) in under a second. It stayed at 4 through the first stereo pair and returned to 11 after I closed the game. To repeat this I compare the shortcut's process lifetime in `gameprocess_log.txt` with the new `submit 1` line in the bridge log. I check both eye results are zero and that the shortcut stays active even after the store game appears.
