@@ -10,7 +10,7 @@ I replaced OculusPlugin.dll in a separate copy. The bridge implements the subset
 
 ## Build
 
-Use a Linux shell with Clang, LLD, Python 3, curl and sha256sum. Staging also needs Mono (mcs and mono) and Mono.Cecil 0.11. Set CECIL to the full path of Mono.Cecil.dll. I used the Frame's ARM64 toolchain to cross-compile the Windows plugin. The build fetches the [Valve OpenVR header and Win32 loader](https://github.com/ValveSoftware/openvr/tree/ae46a8dd0172580648c8922658a100439115d3eb) and checks both hashes.
+Use a Linux shell with Clang, LLVM, LLD, Python 3, curl and sha256sum. Staging also needs Mono (mcs and mono) and Mono.Cecil 0.11. Set CECIL to the full path of Mono.Cecil.dll. I used the Frame's ARM64 toolchain to cross-compile the Windows plugin. The build fetches the [Valve OpenVR header and Win32 loader](https://github.com/ValveSoftware/openvr/tree/ae46a8dd0172580648c8922658a100439115d3eb) and checks both hashes.
 
 ```sh
 ./build.sh /tmp/awesome/out

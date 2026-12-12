@@ -36,4 +36,5 @@ python3 "$(dirname "$0")/patch_bloom.py" "$depot/$effects" "$dest/$effects.new"
 mv "$dest/$effects.new" "$dest/$effects"
 # A steam_appid.txt beside the player makes Steam track the store entry
 # instead of the VR shortcut. Pass the store ID only to the game process.
-printf '%s\n' 'Steam shortcut launch options' 'SteamAppId=15560 WINEDLLOVERRIDES=winepulse.drv=d %command% -vr -force-d3d11 -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -adapter 0 -logFile awesome-unity.log'
+echo 'Steam shortcut launch options'
+cat "$src/LaunchOptions.txt"

@@ -7,9 +7,9 @@ using Mono.Cecil.Cil;
 // The existing LateUpdate and property getters own button edges.
 class PatchInput
 {
-    static void Main(string[] args)
+    internal static void Main(string[] args)
     {
-        var module = ModuleDefinition.ReadModule(args[0]);
+        var module = ModuleDefinition.ReadModule(args[0], new ReaderParameters { InMemory = true });
         var game = module.GetType("GameInput");
         var method = game.Methods.Single(m => m.Name == "GatherPCInput");
         var end = method.Body.Instructions.Last();

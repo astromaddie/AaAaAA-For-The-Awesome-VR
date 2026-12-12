@@ -5,10 +5,10 @@ using Mono.Cecil.Cil;
 
 class PatchLaser
 {
-    static void Main(string[] args)
+    internal static void Main(string[] args)
     {
-        var module = ModuleDefinition.ReadModule(args[0]);
-        var laser = ModuleDefinition.ReadModule(args[1]).GetType("FrameLaser");
+        var module = ModuleDefinition.ReadModule(args[0], new ReaderParameters { InMemory = true });
+        var laser = ModuleDefinition.ReadModule(args[1], new ReaderParameters { InMemory = true }).GetType("FrameLaser");
         var body = module.GetType("GameInput").Methods.Single(x => x.Name == "GatherPCInput").Body;
         var poll = body.Instructions.Single(x => x.Operand is MethodReference &&
             ((MethodReference)x.Operand).Name == "FrameRead");
