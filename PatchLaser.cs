@@ -14,6 +14,9 @@ class PatchLaser
             ((MethodReference)x.Operand).Name == "FrameRead");
         if (poll.Next.OpCode != OpCodes.Stloc)
             throw new InvalidOperationException("Unexpected FrameRead hook");
+        var context = body.Instructions.Last(i => i.OpCode == OpCodes.Call &&
+            ((MethodReference)i.Operand).Name == "get_IsMainMenu");
+        context.Operand = module.ImportReference(laser.Methods.Single(x => x.Name == "InputContext"));
         var il = body.GetILProcessor();
         il.InsertAfter(poll, il.Create(OpCodes.Call,
             module.ImportReference(laser.Methods.Single(x => x.Name == "Point"))));

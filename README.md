@@ -45,10 +45,12 @@ Start the shortcut from the VR library. The audio override avoids a long startup
 | Right stick and A | Move the cursor and select |
 | Left stick | Navigate level cubes and steer in a dive |
 | Right bumper | Play the selected cube |
-| Menu | Play the selected cube or pause a dive |
-| View or B in the menu | Back |
-| Left bumper | Recenter |
-| B | Deploy parachute |
+| Right Menu | Play the selected cube or pause and resume a dive |
+| Tap left View | Go back on release or toggle pause in a dive |
+| Hold left View for 1 second | Recentre with a buzz in both hands |
+| B in menus | Go back or choose Select Another on the results screen |
+| B in a dive | Deploy the parachute |
+| Left bumper | Unassigned |
 | X and Y | Espresso and graffiti |
 | Left and right triggers in a dive | Thumbs up and flip off |
 

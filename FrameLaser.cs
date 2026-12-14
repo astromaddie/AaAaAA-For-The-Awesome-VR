@@ -151,6 +151,17 @@ public static class FrameLaser
         return true;
     }
 
+    // These values match the contexts in frame_input.h. The pause and
+    // results screens both live in the dive scene.
+    public static int InputContext()
+    {
+        if (Utilities.IsMainMenu) return 1;
+        var game = GameController.singleton;
+        if (game && game.state == GameState.Paused) return 2;
+        if (game && game.state == GameState.GameOver) return 3;
+        return 0;
+    }
+
     public static int Point(int mask)
     {
         bool down = (mask & 32) != 0;
@@ -168,7 +179,6 @@ public static class FrameLaser
             if (selecting) mask |= 1;
         }
         else Hide();
-        if ((mask & 2) != 0) mask = (mask & ~2) | 256;
         return mask & ~32;
     }
 }

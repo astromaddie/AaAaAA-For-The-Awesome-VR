@@ -18,6 +18,7 @@ clang -Wall -Werror test_pose.c -lm -o /tmp/awesome/test_pose
 /tmp/awesome/test_pose
 clang -O2 -I/tmp/awesome/out test_input.c -o /tmp/awesome/test_input
 /tmp/awesome/test_input
+python3 -B test_bindings.py
 ./stage.sh "$DEPOT" /tmp/awesome/out "$HOME/Games/AwesomeVR"
 ```
 
@@ -58,16 +59,30 @@ I added a SteamVR action set for the Frame. The generic legacy binding gave B, X
 | Right stick and A | Move the cursor and select |
 | Left stick | Navigate level cubes and steer in a dive |
 | Right bumper | Play the selected cube |
-| Menu | Play the selected cube or pause a dive |
-| View or B in the menu | Back |
-| Left bumper | Recenter |
-| B | Deploy parachute |
+| Right Menu | Play the selected cube or pause and resume a dive |
+| Tap left View | Go back on release or toggle pause in a dive |
+| Hold left View for 1 second | Recentre with a buzz in both hands |
+| B in menus | Go back or choose Select Another on the results screen |
+| B in a dive | Deploy the parachute |
+| Left bumper | Unassigned |
 | X and Y | Espresso and graffiti |
 | Left and right triggers in a dive | Thumbs up and flip off |
 
-PatchInput.cs adds a call to FrameRead at the end of GameInput.GatherPCInput. I kept the game's original input collection and button edge detection. Each stick has an 18% dead zone per axis. After losing SteamVR focus the bridge waits for each control to return to neutral.
+I checked the Windows Xbox 360 profile in InControl. B is Action2. The game uses it for the parachute and for Select Another on the results screen. The original VR code reads the left bumper to reset the view. I removed that check from GameInput.GatherPCInput in the VR copy. I kept the right bumper shortcut for playing a cube. The game itself uses Start there.
 
-On the Frame I launched the shortcut and checked awesome-vr.log. Polls 1 and 300 reported update 0, focus 1 and active fff. Each of the twelve binding queries returned one source matching the table. The log records the first nonzero sample for each action as “Frame received”. The host test uses simulated samples for axis direction, button masks, menu context and focus changes.
+PatchInput.cs passes InControl's Back and B samples to FrameRead so the virtual pad can't fire a second action. PatchLaser.cs hooks up FrameLaser.InputContext because the pause and results screens share the dive scene. I wait for B to come up after closing pause so it won't open the parachute.
+
+I time View with the Windows clock, which keeps running while the game is paused. If you release it before a second, the game gets Back. At one second I send the game's reset flag and ask SteamVR for an 80 ms pulse at 0.6 amplitude on each hand. Releasing after that does nothing. Losing focus cancels the press. Each control has to return to neutral before it works again. The sticks still have an 18% dead zone per axis.
+
+To check the bindings I look for poll 300 in awesome-vr.log. The eleven stick and button actions give an active mask of 7ff. The binding table also lists the pointer pose and both haptic outputs. The first nonzero sample for each stick or button shows up as "Frame received".
+
+## Frame input check on 2026-12-14
+
+I launched the shortcut with a temporary test build. I set InControl's left bumper to pressed in level select and saw no reset. I then fed button samples into FrameRead after SteamVR returned the action data. I held View for 1.25 seconds. GameInput reported one reset after 1.016 seconds and no Back. The bridge applied the new origin on frame 1405. Both vibration calls returned 0.
+
+I tapped View for 170 ms and got Back on release. B also took me from level select to the main screen. I loaded the landing tutorial with achievement and leaderboard writes disabled. Menu opened GamePauseScreen. B resumed the dive without deploying the parachute.
+
+I put the installer files back and launched the shortcut again. SteamVR reported one binding for each of the 14 actions. The two vibration entries had blank component names. I checked their paths against the Frame profile. Both captures were 1728 square with different views of the menu. The projection offsets matched the previous build. The log reached 1,350 pairs with no failed submissions.
 
 ## Tutorial dive on 2026-12-12
 
